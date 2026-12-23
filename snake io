@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Змейка</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      background: #111;
+      font-family: Arial, sans-serif;
+      overflow: hidden;
+    }
+    canvas {
+      border: 2px solid #333;
+      background: #000;
+      max-width: 100vw;
+      max-height: 100vh;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game" width="800" height="600"></canvas>
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    const SCREEN_WIDTH = 800;
+    const SCREEN_HEIGHT = 600;
+    const CELL_SIZE = 20;
+    const WINNING_SCORE = 5;
+    const OBSTACLE_COUNT = 5;
+
+    const BLACK = "rgb(0, 0, 0)";
+    const WHITE = "rgb(255, 255, 255)";
+    const GREEN = "rgb(0, 255, 0)";
+    const DARK_GREEN = "rgb(0, 155, 0)";
+    const GRAY = "rgb(150, 150, 150)";
+    const RED = "rgb(255, 0, 0)";
+    const YELLOW = "rgb(255, 255, 0)";
+
+    const DIRECTIONS = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    };
+
+    function key(x, y) {
+      return `${x},${y}`;
+    }
+
+    function randomEmptyCell(occupiedSet) {
+      const empty = [];
+      for (let x = 0; x < SCREEN_WIDTH; x += CELL_SIZE) {
+        for (let y = 0; y < SCREEN_HEIGHT; y += CELL_SIZE) {
+          if (!occupiedSet.has(key(x, y))) {
+            empty.push([x, y]);
+          }
+        }
+      }
+      return empty[Math.floor(Math.random() * empty.length)];
+    }
+
+    function sample(array, count) {
+      const copy = array.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy.slice(0, count);
+    }
+
+    function resetGame() {
+      const snake = [
+        [SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2],
+        [SCREEN_WIDTH / 2 - CELL_SIZE, SCREEN_HEIGHT / 2],
+        [SCREEN_WIDTH / 2 - CELL_SIZE * 2, SCREEN_HEIGHT / 2],
+      ];
+      const direction = [1, 0];
+
+      const snakeSet = new Set(snake.map(([x, y]) => key(x, y)));
+      const empty = [];
+      for (let x = 0; x < SCREEN_WIDTH; x += CELL_SIZE) {
+        for (let y = 0; y < SCREEN_HEIGHT; y += CELL_SIZE) {
+          if (!snakeSet.has(key(x, y))) {
+            empty.push([x, y]);
+          }
+        }
+      }
+
+      const obstacles = sample(empty, OBSTACLE_COUNT);
+      const occupied = new Set([
+        ...snake.map(([x, y]) => key(x, y)),
+        ...obstacles.map(([x, y]) => key(x, y)),
+      ]);
+      const food = randomEmptyCell(occupied);
+
+      return { snake, direction, food, obstacles };
+    }
+
+    function drawGame(snake, food, obstacles, score) {
+      ctx.fillStyle = BLACK;
+      ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+      for (const [x, y] of snake) {
+        ctx.fillStyle = DARK_GREEN;
+        ctx.fillRect(x, y, CELL_SIZE, CELL_SIZE);
+        ctx.fillStyle = GREEN;
+        ctx.fillRect(x + 1, y + 1, CELL_SIZE - 2, CELL_SIZE - 2);
+      }
+
+      ctx.fillStyle = GRAY;
+      for (const [x, y] of obstacles) {
+        ctx.fillRect(x, y, CELL_SIZE, CELL_SIZE);
+      }
+
+      ctx.fillStyle = RED;
+      ctx.fillRect(food[0], food[1], CELL_SIZE, CELL_SIZE);
+
+      ctx.fillStyle = WHITE;
+      ctx.font = "24px Arial";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(`Счёт: ${score}/${WINNING_SCORE}`, 10, 10);
+    }
+
+    function drawEndScreen(score, won) {
+      ctx.fillStyle = BLACK;
+      ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+      const message = won ? "Победа!" : "Игра окончена!";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      ctx.fillStyle = won ? GREEN : RED;
+      ctx.font = "48px Arial";
+      ctx.fillText(message, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 - 60);
+
+      ctx.fillStyle = WHITE;
+      ctx.font = "24px Arial";
+      ctx.fillText(`Счёт: ${score}`, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2);
+
+      ctx.fillStyle = YELLOW;
+      ctx.fillText("ENTER — заново, ESC — выход", SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 + 40);
+    }
+
+    let state = resetGame();
+    let score = 0;
+    let gameOver = false;
+    let directionChanged = false;
+    let exited = false;
+
+    window.addEventListener("keydown", (e) => {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+        e.preventDefault();
+      }
+
+      if (gameOver) {
+        if (e.key === "Enter") {
+          state = resetGame();
+          score = 0;
+          gameOver = false;
+          exited = false;
+          directionChanged = false;
+        } else if (e.key === "Escape") {
+          exited = true;
+          ctx.fillStyle = BLACK;
+          ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+          ctx.fillStyle = WHITE;
+          ctx.font = "24px Arial";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("Выход (нажмите ENTER, чтобы начать снова)", SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2);
+        }
+      } else if (!directionChanged) {
+        const newDir = DIRECTIONS[e.key];
+        if (
+          newDir &&
+          !(newDir[0] === -state.direction[0] && newDir[1] === -state.direction[1])
+        ) {
+          state.direction = newDir;
+          directionChanged = true;
+        }
+      }
+    });
+
+    function tick() {
+      directionChanged = false;
+
+      if (exited) return;
+
+      if (gameOver) {
+        drawEndScreen(score, score >= WINNING_SCORE);
+        return;
+      }
+
+      const headX = state.snake[0][0] + state.direction[0] * CELL_SIZE;
+      const headY = state.snake[0][1] + state.direction[1] * CELL_SIZE;
+      const newHead = [headX, headY];
+      const eatingFood = headX === state.food[0] && headY === state.food[1];
+
+      const bodyToCheck = eatingFood ? state.snake : state.snake.slice(0, -1);
+      const hitWall = !(headX >= 0 && headX < SCREEN_WIDTH && headY >= 0 && headY < SCREEN_HEIGHT);
+      const hitBody = bodyToCheck.some(([x, y]) => x === headX && y === headY);
+      const hitObstacle = state.obstacles.some(([x, y]) => x === headX && y === headY);
+
+      if (hitWall || hitBody || hitObstacle) {
+        gameOver = true;
+        drawEndScreen(score, score >= WINNING_SCORE);
+        return;
+      }
+
+      state.snake.unshift(newHead);
+
+      if (eatingFood) {
+        score += 1;
+        if (score >= WINNING_SCORE) {
+          gameOver = true;
+          drawEndScreen(score, true);
+          return;
+        } else {
+          const occupied = new Set([
+            ...state.snake.map(([x, y]) => key(x, y)),
+            ...state.obstacles.map(([x, y]) => key(x, y)),
+          ]);
+          state.food = randomEmptyCell(occupied);
+        }
+      } else {
+        state.snake.pop();
+      }
+
+      drawGame(state.snake, state.food, state.obstacles, score);
+    }
+
+    drawGame(state.snake, state.food, state.obstacles, score);
+    setInterval(tick, 150);
+  </script>
+</body>
+</html>
